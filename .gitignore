@@ -1,0 +1,15 @@
+# IDE / SO
+.vscode
+.DS_Store
+**/.DS_Store
+
+# Datos sensibles
+Wallet_bdPulsoCareTADS
+Wallet_bdPulsoCareTADS.zip
+
+# Dataset MIMIC-IV Demo (pesado, se descarga aparte de PhysioNet)
+physionet.org/
+
+# Mapeos de pacientes generados por entorno/ejecucion
+pacientes.csv
+pacientes_demo.csv
