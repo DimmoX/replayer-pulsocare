@@ -1,0 +1,42 @@
+# ==========================================================================
+# PulsoCare - replayer en una instancia AWS independiente
+# --------------------------------------------------------------------------
+# Emula el dispositivo medico: reproduce las series reales de MIMIC y las
+# publica en Kinesis. Corre solo en su propia instancia, separado del backend.
+#
+#   [ replayer ] -> [ Kinesis ] -> [ Lambda ] -> [ Oracle ]
+#
+# Las credenciales de AWS las provee el rol de instancia (LabRole) del EC2:
+# no van en .env.
+#
+# Uso en el EC2:
+#   cp .env.example .env    # ajustar KINESIS_STREAM / AWS_REGION si hace falta
+#   docker compose -f docker-compose.aws.yml up -d --build
+# ==========================================================================
+name: pulsocare-replayer
+
+services:
+  replayer:
+    build: .
+    environment:
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+    # Modo Kinesis en bucle. Por defecto usa 2 pacientes demo (id 1 y 2, que
+    # coinciden con los pacientes de prueba de la BD). Para usar un mapeo real
+    # exportado de PC_PACIENTE, monta pacientes.csv (ver volumes) y cambia
+    # --demo-n por: --pacientes /data/pacientes.csv
+    command:
+      - "--destino"
+      - "kinesis"
+      - "--stream"
+      - "${KINESIS_STREAM:-pulsocare-signos-vitales}"
+      - "--region"
+      - "${AWS_REGION:-us-east-1}"
+      - "--intervalo"
+      - "${INTERVALO:-1}"
+      - "--loop"
+      - "--demo-n"
+      - "${DEMO_N:-2}"
+    # Para un mapeo real de pacientes, descomenta y ajusta el command de arriba:
+    # volumes:
+    #   - ./pacientes.csv:/data/pacientes.csv:ro
+    restart: unless-stopped
