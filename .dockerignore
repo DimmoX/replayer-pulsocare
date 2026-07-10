@@ -1,0 +1,12 @@
+physionet.org/
+Wallet_bdPulsoCareTADS
+Wallet_bdPulsoCareTADS.zip
+*.zip
+__pycache__/
+*.pyc
+.git/
+.gitignore
+pacientes.csv
+pacientes_demo.csv
+.DS_Store
+**/.DS_Store
