@@ -13,3 +13,10 @@ physionet.org/
 # Mapeos de pacientes generados por entorno/ejecucion
 pacientes.csv
 pacientes_demo.csv
+
+# Variables de entorno (se versiona solo .env.example)
+.env
+
+# Cache de Python
+__pycache__/
+*.pyc

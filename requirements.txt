@@ -1,0 +1,2 @@
+# Dependencia del replayer: cliente de AWS para publicar en Kinesis.
+boto3>=1.34,<2
