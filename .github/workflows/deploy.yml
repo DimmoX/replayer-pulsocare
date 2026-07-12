@@ -12,6 +12,8 @@ jobs:
   # ----------------------------------------------------------------------
   build-push:
     runs-on: ubuntu-latest
+    # Los secrets viven en el environment env_replayer_pulsocare; el job debe declararlo.
+    environment: env_replayer_pulsocare
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -41,6 +43,8 @@ jobs:
   deploy:
     needs: build-push
     runs-on: ubuntu-latest
+    # Los secrets AWS/EC2 tambien viven en env_replayer_pulsocare.
+    environment: env_replayer_pulsocare
     steps:
       - name: Configurar credenciales de AWS (temporales del lab)
         uses: aws-actions/configure-aws-credentials@v4
