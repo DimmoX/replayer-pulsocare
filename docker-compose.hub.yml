@@ -13,6 +13,8 @@ services:
     environment:
       AWS_REGION: ${AWS_REGION:-us-east-1}
     command:
+      - "--pacientes-api"
+      - "${API_URL}"
       - "--destino"
       - "kinesis"
       - "--stream"
@@ -22,6 +24,4 @@ services:
       - "--intervalo"
       - "${INTERVALO:-1}"
       - "--loop"
-      - "--demo-n"
-      - "${DEMO_N:-2}"
     restart: unless-stopped
