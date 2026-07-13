@@ -35,6 +35,8 @@ import os
 import random
 import sys
 import time
+import urllib.error
+import urllib.request
 from collections import defaultdict
 from datetime import datetime, timezone
 
@@ -106,6 +108,32 @@ def cargar_pacientes(ruta):
     return pacientes
 
 
+def cargar_pacientes_api(base_url):
+    """Obtiene los pacientes REALES de la plataforma via GET {base_url}/api/pacientes.
+    Cada paciente ya trae su subject_id asignado (PC_PACIENTE.SUBJECT_ID), asi que
+    el replayer reproduce exactamente los pacientes que existen en Oracle."""
+    url = base_url.rstrip("/") + "/api/pacientes"
+    try:
+        with urllib.request.urlopen(url, timeout=15) as resp:
+            datos = json.load(resp)
+    except (urllib.error.URLError, urllib.error.HTTPError, ValueError) as e:
+        raise SystemExit("No se pudo obtener los pacientes desde %s: %s" % (url, e))
+
+    pacientes = []
+    for p in datos:
+        pid, sub = p.get("idPaciente"), p.get("subjectId")
+        if pid is not None and sub is not None:
+            pacientes.append((str(pid), str(sub)))
+    if not pacientes:
+        raise SystemExit("El backend no devolvio pacientes con subject_id en %s" % url)
+
+    print("Pacientes obtenidos del backend (%d):" % len(pacientes))
+    for pid, sub in pacientes:
+        print("  paciente %s -> subject %s" % (pid, sub))
+    print()
+    return pacientes
+
+
 def cargar_series_por_subject(subjects_necesarios):
     """Carga del pool solo las series de los subjects que se van a reproducir."""
     series = defaultdict(list)
@@ -143,8 +171,10 @@ def _es_num(v):
 
 def main():
     ap = argparse.ArgumentParser(description="Replayer de signos vitales MIMIC -> Kinesis.")
-    ap.add_argument("--pacientes", help="CSV id_paciente;subject_id. Si se omite, crea 2 demo.")
-    ap.add_argument("--demo-n", type=int, default=2, help="N pacientes demo si no se pasa --pacientes.")
+    ap.add_argument("--pacientes", help="CSV id_paciente;subject_id (mayor prioridad).")
+    ap.add_argument("--pacientes-api", help="URL base del backend (p. ej. https://xxx.execute-api...). "
+                                            "Obtiene los pacientes reales via GET /api/pacientes.")
+    ap.add_argument("--demo-n", type=int, default=2, help="N pacientes demo si no se pasa --pacientes ni --pacientes-api.")
     ap.add_argument("--destino", choices=["consola", "kinesis"], default="consola")
     ap.add_argument("--stream", default="pulsocare-signos-vitales", help="Nombre del Data Stream de Kinesis.")
     ap.add_argument("--region", default="us-east-1", help="Region AWS para Kinesis.")
@@ -155,15 +185,24 @@ def main():
     if not os.path.isfile(POOL):
         raise SystemExit("Falta %s. Ejecuta primero: python3 extraer_pool_mimic.py" % POOL)
 
-    # 1) Pacientes (de archivo o demo con asignacion aleatoria)
+    # 1) Pacientes: CSV explicito > backend (pacientes reales) > demo aleatorio.
     if args.pacientes:
         pacientes = cargar_pacientes(args.pacientes)
+    elif args.pacientes_api:
+        pacientes = cargar_pacientes_api(args.pacientes_api)
     else:
         pacientes = crear_pacientes_demo(args.demo_n)
 
     # 2) Series reales de los subjects asignados
     series = cargar_series_por_subject([sub for _, sub in pacientes])
     cursores = {pid: 0 for pid, _ in pacientes}
+
+    # Aviso si algun paciente tiene un subject sin serie en el pool (no se emite).
+    sin_serie = [(pid, sub) for pid, sub in pacientes if not series.get(sub)]
+    if sin_serie:
+        print("AVISO: %d paciente(s) sin serie en el pool, no se reproduciran: %s"
+              % (len(sin_serie), ", ".join("%s/subject %s" % ps for ps in sin_serie)),
+              file=sys.stderr)
 
     # 3) Cliente Kinesis si corresponde
     kinesis = None
