@@ -37,8 +37,7 @@ SIGNOS = {
     "220180": ("Presion arterial diastolica", "mmHg"),
 }
 
-# Ruta por defecto al chartevents.csv del MIMIC-IV Demo dentro del proyecto
-# (physionet.org vive ahora en esta misma carpeta: semana_5/replayer-pulsocare/)
+# Ruta por defecto al chartevents.csv del MIMIC-IV Demo dentro de la carpeta physionet.org
 RUTA_DEFAULT = os.path.normpath(os.path.join(
     os.path.dirname(__file__),
     "physionet.org", "files", "mimic-iv-demo", "2.2", "icu", "chartevents.csv",
