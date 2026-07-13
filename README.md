@@ -56,14 +56,19 @@ python3 extraer_pool_mimic.py
 # 2a) Demo local en consola (crea 2 pacientes con subject aleatorio)
 python3 replayer.py
 
-# 2b) Enviar a Kinesis usando un mapeo propio de pacientes
-python3 replayer.py --pacientes pacientes.csv --destino kinesis \
-                    --stream pulsocare-signos-vitales --region us-east-1 \
-                    --intervalo 1 --loop
+# 2b) Enviar a Kinesis reproduciendo los pacientes REALES de la plataforma
+#     (los obtiene del backend via GET /api/pacientes, con su subject_id)
+python3 replayer.py --pacientes-api https://tu-api.execute-api.us-east-1.amazonaws.com \
+                    --destino kinesis --stream pulsocare-signos-vitales \
+                    --region us-east-1 --intervalo 1 --loop
+
+# 2c) Alternativa offline: mapeo propio de pacientes desde un CSV
+python3 replayer.py --pacientes pacientes.csv --destino kinesis --loop
 ```
 
-Opciones útiles del replayer: `--demo-n N` (cuántos pacientes demo crear),
-`--intervalo` (segundos entre rondas), `--loop` (repetir al agotar las series).
+Fuente de pacientes (prioridad): `--pacientes CSV` > `--pacientes-api URL` >
+demo. Otras opciones: `--demo-n N` (cuántos pacientes demo si no se pasa ninguna
+fuente), `--intervalo` (segundos entre rondas), `--loop` (repetir al agotar).
 
 ## La regla de asignación va en Spring Boot
 

@@ -20,11 +20,13 @@ services:
     build: .
     environment:
       AWS_REGION: ${AWS_REGION:-us-east-1}
-    # Modo Kinesis en bucle. Por defecto usa 2 pacientes demo (id 1 y 2, que
-    # coinciden con los pacientes de prueba de la BD). Para usar un mapeo real
-    # exportado de PC_PACIENTE, monta pacientes.csv (ver volumes) y cambia
-    # --demo-n por: --pacientes /data/pacientes.csv
+    # Modo Kinesis en bucle. Reproduce los pacientes REALES de la plataforma,
+    # obtenidos del backend via GET ${API_URL}/api/pacientes (cada uno con su
+    # subject_id de PC_PACIENTE). Alternativa offline: reemplaza --pacientes-api
+    # por --pacientes /data/pacientes.csv y monta el CSV (ver volumes).
     command:
+      - "--pacientes-api"
+      - "${API_URL}"
       - "--destino"
       - "kinesis"
       - "--stream"
@@ -34,9 +36,6 @@ services:
       - "--intervalo"
       - "${INTERVALO:-1}"
       - "--loop"
-      - "--demo-n"
-      - "${DEMO_N:-2}"
-    # Para un mapeo real de pacientes, descomenta y ajusta el command de arriba:
     # volumes:
     #   - ./pacientes.csv:/data/pacientes.csv:ro
     restart: unless-stopped
