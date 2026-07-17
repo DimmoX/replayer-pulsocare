@@ -108,16 +108,32 @@ def cargar_pacientes(ruta):
     return pacientes
 
 
-def cargar_pacientes_api(base_url):
+def cargar_pacientes_api(base_url, intentos=10, espera_seg=6):
     """Obtiene los pacientes REALES de la plataforma via GET {base_url}/api/pacientes.
     Cada paciente ya trae su subject_id asignado (PC_PACIENTE.SUBJECT_ID), asi que
-    el replayer reproduce exactamente los pacientes que existen en Oracle."""
+    el replayer reproduce exactamente los pacientes que existen en Oracle.
+
+    Reintenta porque este es el primer paso del arranque: si el backend todavia no
+    esta listo (la instancia acaba de reiniciar) o tiene un hipo pasajero, rendirse al
+    primer intento mata el contenedor y deja de fluir la ingesta. Con ~1 minuto de
+    margen se cubre el arranque; si aun asi no responde, se sale y la politica
+    restart de Docker vuelve a intentarlo."""
     url = base_url.rstrip("/") + "/api/pacientes"
-    try:
-        with urllib.request.urlopen(url, timeout=15) as resp:
-            datos = json.load(resp)
-    except (urllib.error.URLError, urllib.error.HTTPError, ValueError) as e:
-        raise SystemExit("No se pudo obtener los pacientes desde %s: %s" % (url, e))
+    datos = None
+    ultimo_error = None
+    for intento in range(1, intentos + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=15) as resp:
+                datos = json.load(resp)
+            break
+        except (urllib.error.URLError, urllib.error.HTTPError, ValueError) as e:
+            ultimo_error = e
+            print("El backend no respondio en %s (intento %d/%d): %s" % (url, intento, intentos, e))
+            if intento < intentos:
+                time.sleep(espera_seg)
+    if datos is None:
+        raise SystemExit("No se pudo obtener los pacientes desde %s tras %d intentos: %s"
+                         % (url, intentos, ultimo_error))
 
     pacientes = []
     for p in datos:
