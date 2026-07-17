@@ -37,8 +37,10 @@ jobs:
 
   # ----------------------------------------------------------------------
   # 2) Despliega en la EC2 del replayer por AWS SSM (sin SSH, sin llave).
+  #    Sube el docker-compose y luego pull + up, asi un cambio del compose no
+  #    hay que copiarlo a mano a la instancia.
   #    Requisito previo (una vez, por SSH restringido a tu IP): la instancia
-  #    con Docker y ~/replayer/{docker-compose.hub.yml, .env}.
+  #    con Docker y ~/replayer/.env.
   # ----------------------------------------------------------------------
   deploy:
     needs: build-push
@@ -46,6 +48,9 @@ jobs:
     # Los secrets AWS/EC2 tambien viven en env_replayer_pulsocare.
     environment: env_replayer_pulsocare
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Configurar credenciales de AWS (temporales del lab)
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -54,13 +59,34 @@ jobs:
           aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
           aws-region: ${{ secrets.AWS_REGION }}
 
-      - name: Desplegar por SSM (pull + up)
+      - name: Desplegar por SSM (compose + pull + up)
         run: |
+          # El compose no contiene secretos: solo referencias ${VAR} que resuelve
+          # el .env que vive en la instancia. Por eso puede viajar en el propio
+          # comando SSM (el .env NO: quedaria en el historial de comandos).
+          # Se manda en base64 para no pelear con comillas y saltos de linea.
+          B64=$(base64 -w0 docker-compose.hub.yml)
+
+          # jq arma el JSON: evita que el contenido rompa el escapado del shell.
+          jq -n --arg b64 "$B64" '{
+            commands: [
+              "set -e",
+              "cd /home/admin/replayer",
+              "cp -f docker-compose.hub.yml docker-compose.hub.yml.bak 2>/dev/null || true",
+              ("echo " + $b64 + " | base64 -d > docker-compose.hub.yml.nuevo"),
+              "docker compose -f docker-compose.hub.yml.nuevo config -q",
+              "mv -f docker-compose.hub.yml.nuevo docker-compose.hub.yml",
+              "docker compose -f docker-compose.hub.yml pull",
+              "docker compose -f docker-compose.hub.yml up -d",
+              "docker image prune -f"
+            ]
+          }' > /tmp/ssm-params.json
+
           CMD_ID=$(aws ssm send-command \
             --instance-ids "${{ secrets.EC2_INSTANCE_ID }}" \
             --document-name "AWS-RunShellScript" \
             --comment "CD replayer PulsoCare" \
-            --parameters commands='["set -e","cd /home/admin/replayer","docker compose -f docker-compose.hub.yml pull","docker compose -f docker-compose.hub.yml up -d","docker image prune -f"]' \
+            --parameters file:///tmp/ssm-params.json \
             --query "Command.CommandId" --output text)
           echo "CommandId: $CMD_ID"
 

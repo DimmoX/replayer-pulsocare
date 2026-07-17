@@ -2,7 +2,8 @@
 # PulsoCare replayer - pila del EC2 que DESCARGA la imagen desde Docker Hub.
 # La usa el pipeline de CI/CD: copia este archivo a ~/replayer y hace pull + up.
 #
-# Requiere en la instancia: ~/replayer/.env (DOCKERHUB_USER, AWS_REGION, ...).
+# Requiere en la instancia: ~/replayer/.env (DOCKERHUB_USER, AWS_REGION, ...), que
+# NO viaja por el pipeline (contiene secretos) y se sube a mano.
 # Las credenciales de AWS las provee el rol de instancia (LabRole).
 # ==========================================================================
 name: pulsocare-replayer
