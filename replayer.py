@@ -118,7 +118,9 @@ def cargar_pacientes_api(base_url, intentos=10, espera_seg=6):
     primer intento mata el contenedor y deja de fluir la ingesta. Con ~1 minuto de
     margen se cubre el arranque; si aun asi no responde, se sale y la politica
     restart de Docker vuelve a intentarlo."""
-    url = base_url.rstrip("/") + "/api/pacientes"
+    # soloMonitoreados=true: el backend excluye a los pacientes dados de alta, asi que
+    # el replayer deja de generarles lecturas en cuanto el admin cierra su monitoreo.
+    url = base_url.rstrip("/") + "/api/pacientes?soloMonitoreados=true"
     datos = None
     ultimo_error = None
     for intento in range(1, intentos + 1):
