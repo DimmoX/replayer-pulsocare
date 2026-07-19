@@ -126,11 +126,21 @@ def cargar_pacientes_api(base_url, intentos=10, espera_seg=6):
     # soloMonitoreados=true: el backend excluye a los pacientes dados de alta, asi que
     # el replayer deja de generarles lecturas en cuanto el admin cierra su monitoreo.
     url = base_url.rstrip("/") + "/api/pacientes?soloMonitoreados=true"
+
+    # El gateway exige autenticacion. Este proceso no tiene usuario detras ni puede
+    # completar un login en B2C, asi que se identifica con una clave de servicio que
+    # solo habilita esta consulta. Si falta, el backend responde 401 y el replayer
+    # reintenta (y termina saliendo) en vez de quedarse sin pacientes en silencio.
+    cabeceras = {}
+    clave = os.environ.get("SERVICE_API_KEY", "").strip()
+    if clave:
+        cabeceras["X-Api-Key"] = clave
     datos = None
     ultimo_error = None
     for intento in range(1, intentos + 1):
         try:
-            with urllib.request.urlopen(url, timeout=15) as resp:
+            peticion = urllib.request.Request(url, headers=cabeceras)
+            with urllib.request.urlopen(peticion, timeout=15) as resp:
                 datos = json.load(resp)
             break
         except (urllib.error.URLError, urllib.error.HTTPError, ValueError) as e:

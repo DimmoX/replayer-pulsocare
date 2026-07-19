@@ -20,6 +20,8 @@ services:
     build: .
     environment:
       AWS_REGION: ${AWS_REGION:-us-east-1}
+      # Clave con la que el replayer se identifica ante el gateway.
+      SERVICE_API_KEY: ${SERVICE_API_KEY:-}
     # Modo Kinesis en bucle. Reproduce los pacientes REALES de la plataforma,
     # obtenidos del backend via GET ${API_URL}/api/pacientes (cada uno con su
     # subject_id de PC_PACIENTE). Alternativa offline: reemplaza --pacientes-api
