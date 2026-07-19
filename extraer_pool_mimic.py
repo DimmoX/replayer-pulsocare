@@ -37,6 +37,51 @@ SIGNOS = {
     "220180": ("Presion arterial diastolica", "mmHg"),
 }
 
+# ---------------------------------------------------------------------------
+# Los dos parametros que le faltaban a la escala NEWS2
+#
+# NEWS2 evalua 7 parametros y PulsoCare capturaba 5, asi que su puntaje era un piso.
+# Los dos que faltaban -nivel de conciencia y oxigeno suplementario- SI estan en
+# MIMIC, pero como TEXTO (d_items los marca param_type='Text'), no como numero.
+#
+# Se convierten aqui, en la extraccion, para que entren al pipeline por VALOR_NUM
+# como cualquier otro signo: el Glasgow ya ES un puntaje numerico (3-15) y el
+# oxigeno suplementario es un si/no. Asi no hay que arrastrar una columna de texto
+# por la base, la Lambda, el API y el frontend.
+# ---------------------------------------------------------------------------
+
+# Escala de Glasgow estandar. MIMIC guarda cada componente por separado y los tres
+# comparten charttime en el 98.9% de los casos, asi que se suman por momento.
+GCS_COMPONENTES = {
+    "220739": {  # apertura ocular
+        "Spontaneously": 4, "To Speech": 3, "To Pain": 2, "None": 1,
+    },
+    "223900": {  # respuesta verbal
+        "Oriented": 5, "Confused": 4, "Inappropriate Words": 3,
+        "Incomprehensible sounds": 2, "No Response": 1,
+        # Paciente intubado: no puede hablar. El Glasgow clasico anota "1T"; aqui
+        # puntua 1, lo que deja el total bajo 15. Es correcto para NEWS2: un
+        # intubado no esta "alerta" y ademas recibe oxigeno suplementario.
+        "No Response-ETT": 1,
+    },
+    "223901": {  # respuesta motora
+        "Obeys Commands": 6, "Localizes Pain": 5, "Flex-withdraws": 4,
+        "Abnormal Flexion": 3, "Abnormal extension": 2, "No response": 1,
+    },
+}
+
+ITEM_DISPOSITIVO_O2 = "226732"  # O2 Delivery Device(s)
+
+# Identificadores propios: no son itemid de MIMIC porque estos dos signos se
+# derivan de varias filas, no se copian de una.
+ITEM_GCS = "GCS"
+ITEM_O2 = "O2SUP"
+
+DERIVADOS = {
+    ITEM_GCS: ("Nivel de conciencia (Glasgow)", "pts"),
+    ITEM_O2: ("Oxigeno suplementario", "s/n"),
+}
+
 # Ruta por defecto al chartevents.csv del MIMIC-IV Demo dentro de la carpeta physionet.org
 RUTA_DEFAULT = os.path.normpath(os.path.join(
     os.path.dirname(__file__),
@@ -82,29 +127,61 @@ def main():
         i_sub = idx["subject_id"]
         i_time = idx["charttime"]
         i_item = idx["itemid"]
+        i_val = idx["value"]
         i_valn = idx["valuenum"]
         i_uom = idx["valueuom"]
+
+        # (subject, charttime) -> {itemid del componente: puntos}. El Glasgow solo
+        # se puede emitir cuando estan los tres, asi que se acumula y se resuelve
+        # al terminar la pasada.
+        glasgow = defaultdict(dict)
 
         for fila in lector:
             leidas += 1
             if len(fila) <= i_uom:
                 continue
             itemid = fila[i_item]
-            if itemid not in SIGNOS:     # <- descarta todo lo que no es signo vital
-                continue
-            valuenum = fila[i_valn].strip()
-            if valuenum == "":           # ignora mediciones sin valor numerico
-                continue
-            signo, _ = SIGNOS[itemid]
             subject = fila[i_sub]
+            momento = fila[i_time].strip()
+
+            if itemid in SIGNOS:
+                valuenum = fila[i_valn].strip()
+                if valuenum == "":       # ignora mediciones sin valor numerico
+                    continue
+                signo, _ = SIGNOS[itemid]
+                por_subject[subject] += 1
+                lecturas.append((
+                    subject, momento, itemid, signo, valuenum, fila[i_uom].strip(),
+                ))
+
+            elif itemid in GCS_COMPONENTES:
+                puntos = GCS_COMPONENTES[itemid].get(fila[i_val].strip())
+                if puntos is not None:
+                    glasgow[(subject, momento)][itemid] = puntos
+
+            elif itemid == ITEM_DISPOSITIVO_O2:
+                dispositivo = fila[i_val].strip()
+                if dispositivo == "":
+                    continue
+                # NEWS2 solo distingue aire ambiente de oxigeno suplementario, no
+                # que dispositivo se use: 0 = respira aire, 1 = recibe oxigeno.
+                recibe_oxigeno = 0 if dispositivo.lower() == "none" else 1
+                signo, unidad = DERIVADOS[ITEM_O2]
+                por_subject[subject] += 1
+                lecturas.append((
+                    subject, momento, ITEM_O2, signo, str(recibe_oxigeno), unidad,
+                ))
+
+        # Glasgow total: solo los momentos que tienen los tres componentes. Un total
+        # incompleto seria mas bajo de lo real y NEWS2 lo leeria como deterioro.
+        signo_gcs, unidad_gcs = DERIVADOS[ITEM_GCS]
+        for (subject, momento), componentes in glasgow.items():
+            if len(componentes) != len(GCS_COMPONENTES):
+                continue
             por_subject[subject] += 1
             lecturas.append((
-                subject,
-                fila[i_time].strip(),
-                itemid,
-                signo,
-                valuenum,
-                fila[i_uom].strip(),
+                subject, momento, ITEM_GCS, signo_gcs,
+                str(sum(componentes.values())), unidad_gcs,
             ))
 
     # Ordena por subject y luego cronologicamente (serie de tiempo coherente)

@@ -53,6 +53,11 @@ ITEM_A_SIGNO = {
     "223762": ("Temperatura", "C"),
     "220179": ("Presion arterial sistolica", "mmHg"),
     "220180": ("Presion arterial diastolica", "mmHg"),
+    # Los dos parametros que completan NEWS2. No son itemid de MIMIC: se derivan en
+    # extraer_pool_mimic.py de varias filas de texto (los tres componentes del
+    # Glasgow, y el dispositivo de oxigeno) y llegan aqui ya numericos.
+    "GCS": ("Nivel de conciencia (Glasgow)", "pts"),
+    "O2SUP": ("Oxigeno suplementario", "s/n"),
 }
 
 
