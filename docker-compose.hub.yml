@@ -13,6 +13,8 @@ services:
     image: ${DOCKERHUB_USER}/pulsocare-replayer:latest
     environment:
       AWS_REGION: ${AWS_REGION:-us-east-1}
+      # Clave con la que el replayer se identifica ante el gateway.
+      SERVICE_API_KEY: ${SERVICE_API_KEY:-}
     command:
       - "--pacientes-api"
       - "${API_URL}"
